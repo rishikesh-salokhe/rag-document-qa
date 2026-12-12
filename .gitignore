@@ -1,0 +1,18 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# data created at runtime
+backend/chroma_db/
+backend/uploads/
+
+# editor / OS
+.vscode/
+.DS_Store
