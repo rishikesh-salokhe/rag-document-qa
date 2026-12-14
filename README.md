@@ -2,7 +2,7 @@
 
 DocuMind lets you upload PDF documents and ask questions about them. It uses **RAG** (Retrieval-Augmented Generation): instead of sending a whole document to the model, it finds the few passages most relevant to your question and asks the model to answer from those.
 
-**Live demo:** _coming soon_
+**Live demo:** [rag-document-qa-tan.vercel.app](https://rag-document-qa-tan.vercel.app) — upload a PDF and ask questions. An access code is required (available on request). The backend runs on Google Cloud Run and sleeps when idle, so the first request can take a few seconds; uploaded documents reset when it restarts.
 
 ## Features
 
