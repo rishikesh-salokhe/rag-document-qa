@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File, HTTPException, Request
+from fastapi import FastAPI, UploadFile, File, HTTPException, Request, Depends, Header
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -17,8 +17,11 @@ load_dotenv()
 
 app = FastAPI()
 
-ALLOWED_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"]
-
+ALLOWED_ORIGINS = [
+    o.strip()
+    for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
+    if o.strip()
+]
 # CORS only stops other sites from reading responses. Browsers still send some
 # cross-site requests (such as file uploads), so reject those outright.
 @app.middleware("http")
@@ -38,6 +41,13 @@ app.add_middleware(
 UPLOAD_DIR = Path("uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
 CHROMA_DIR = "chroma_db"
+
+ACCESS_CODE = os.getenv("ACCESS_CODE")  # if unset (local use), no code is required
+MAX_UPLOAD_MB = 10
+
+def check_access(x_access_code: str | None = Header(default=None)):
+    if ACCESS_CODE and x_access_code != ACCESS_CODE:
+        raise HTTPException(status_code=401, detail="Access code required")
 
 embeddings = OpenAIEmbeddings()
 vectorstore = None
@@ -64,8 +74,11 @@ def list_documents():
     metadatas = get_vectorstore().get(include=["metadatas"])["metadatas"]
     return {"documents": sorted({Path(m["source"]).name for m in metadatas if m.get("source")})}
 
-@app.post("/upload")
+@app.post("/upload", dependencies=[Depends(check_access)])
 def upload_pdf(file: UploadFile = File(...)):
+    if file.size and file.size > MAX_UPLOAD_MB * 1024 * 1024:
+        raise HTTPException(status_code=413, detail=f"File too large (max {MAX_UPLOAD_MB} MB).")
+
     # Keep only the final path component so a crafted name cannot leave UPLOAD_DIR
     name = Path(file.filename or "").name
     if not name.lower().endswith(".pdf"):
@@ -92,7 +105,7 @@ def upload_pdf(file: UploadFile = File(...)):
 
     return {"message": f"Uploaded and indexed {len(chunks)} chunks from {name}"}
 
-@app.post("/query")
+@app.post("/query", dependencies=[Depends(check_access)])
 def query(req: QueryRequest):
     vs = get_vectorstore()
     llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)

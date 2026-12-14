@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+chroma_db/
+uploads/
+evaluate.py
+requirements-dev.txt

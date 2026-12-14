@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 
-const API_URL = "http://localhost:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 const SUGGESTIONS = [
   "Summarize this document",
@@ -20,12 +20,28 @@ type Message = {
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 async function request(path: string, init?: RequestInit) {
-  const res = await fetch(`${API_URL}${path}`, init);
-  if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(typeof body?.detail === "string" ? body.detail : `The server returned error ${res.status}.`);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const code = localStorage.getItem("access_code");
+    const headers = new Headers(init?.headers);
+    if (code) headers.set("X-Access-Code", code);
+
+    const res = await fetch(`${API_URL}${path}`, { ...init, headers });
+
+    // Wrong or missing access code: ask once, remember it, and try again
+    if (res.status === 401 && attempt === 0) {
+      const entered = window.prompt("Enter the access code for this demo:");
+      if (entered) {
+        localStorage.setItem("access_code", entered);
+        continue;
+      }
+    }
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new Error(typeof body?.detail === "string" ? body.detail : `The server returned error ${res.status}.`);
+    }
+    return res.json();
   }
-  return res.json();
+  throw new Error("Access code required.");
 }
 
 const errorText = (err: unknown) =>
@@ -141,9 +157,8 @@ export default function Home() {
             setDragging(false);
             uploadFile(e.dataTransfer.files[0]);
           }}
-          className={`flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-3 md:flex-col text-center transition focus-within:ring-2 focus-within:ring-indigo-500 md:p-8 ${
-            dragging ? "border-indigo-500 bg-indigo-500/10" : "border-line hover:border-indigo-400 hover:bg-indigo-500/5"
-          }`}
+          className={`flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-3 md:flex-col text-center transition focus-within:ring-2 focus-within:ring-indigo-500 md:p-8 ${dragging ? "border-indigo-500 bg-indigo-500/10" : "border-line hover:border-indigo-400 hover:bg-indigo-500/5"
+            }`}
         >
           {uploading ? (
             <span className="size-6 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
@@ -175,9 +190,8 @@ export default function Home() {
                     title={name ?? undefined}
                     aria-pressed={selected === name}
                     onClick={() => setSelected(name)}
-                    className={`flex w-full cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition ${
-                      selected === name ? "border-indigo-500 bg-indigo-500/10" : "border-line hover:border-indigo-400"
-                    }`}
+                    className={`flex w-full cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition ${selected === name ? "border-indigo-500 bg-indigo-500/10" : "border-line hover:border-indigo-400"
+                      }`}
                   >
                     <Icon d={ICONS.file} className="size-4 shrink-0 text-indigo-500" />
                     <span className="truncate">{name ?? "All documents"}</span>
@@ -215,20 +229,18 @@ export default function Home() {
                 m.role === "system" || m.role === "error" ? (
                   <p
                     key={i}
-                    className={`message mx-auto w-fit max-w-full rounded-full px-4 py-1.5 text-center text-xs wrap-anywhere ${
-                      m.role === "error" ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                    }`}
+                    className={`message mx-auto w-fit max-w-full rounded-full px-4 py-1.5 text-center text-xs wrap-anywhere ${m.role === "error" ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                      }`}
                   >
                     {m.text}
                   </p>
                 ) : (
                   <div key={i} className={`message flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
                     <div
-                      className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-                        m.role === "user"
+                      className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${m.role === "user"
                           ? "rounded-br-sm bg-linear-to-br from-indigo-600 to-violet-600 text-white"
                           : "rounded-bl-sm border border-line bg-surface shadow-sm"
-                      }`}
+                        }`}
                     >
                       <p className="whitespace-pre-wrap wrap-anywhere">{m.role === "assistant" ? withBold(m.text) : m.text}</p>
                       {!!m.sources?.length && (
